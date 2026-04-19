@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>日々のパン — Everyday Bread</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@400;500;600;700&family=Noto+Serif+JP:wght@300;400;500;600&family=Yuji+Mai&family=Klee+One:wght@400;600&family=Cormorant+Garamond:ital,wght@0,400;0,500;0,600;1,400;1,500;1,600&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0;}
+  html, body { width: 100%; overflow-x: hidden;}
+  body { -webkit-font-smoothing: antialiased;}
+  img { display: block; max-width: 100%;}
+  a { color: inherit;}
+
+  /* Variant labels at top when tweaks-on */
+  #tweaks-panel {
+    position: fixed; top: 16px; right: 16px; z-index: 9999;
+    background: rgba(255,255,255,0.98); border: 1px solid #D9CFBE; border-radius: 8px;
+    padding: 16px 18px; font-family: "Shippori Mincho", serif; font-size: 13px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.08); min-width: 240px;
+    display: none;
+  }
+  #tweaks-panel.visible { display: block;}
+  #tweaks-panel h4 { font-size: 12px; letter-spacing: 0.3em; color: #6B5D4E; margin-bottom: 12px; font-weight: 400; text-transform: uppercase;}
+  #tweaks-panel .tp-group { margin-bottom: 16px;}
+  #tweaks-panel .tp-group:last-child { margin-bottom: 0;}
+  #tweaks-panel label {
+    display: block; padding: 8px 12px; border: 1px solid #E8DEC9; margin-bottom: 6px; cursor: pointer;
+    border-radius: 4px; transition: all .2s ease; font-size: 13px;
+  }
+  #tweaks-panel label:hover { background: #F7EFDE;}
+  #tweaks-panel label.active { background: #2A2520; color: #FBF8F3; border-color: #2A2520;}
+  #tweaks-panel input { display: none;}
+  #tweaks-panel .tp-hint { font-size: 10px; color: #857667; letter-spacing: 0.2em; text-transform: uppercase;}
+</style>
+</head>
+
+<body>
+<div id="root"></div>
+
+<div id="tweaks-panel">
+  <h4>— Tweaks</h4>
+  <div class="tp-group">
+    <div class="tp-hint" style="margin-bottom:8px;">DESIGN VARIANT</div>
+    <label data-variant="A"><input type="radio" name="variant" value="A" /> A — 余白のエディトリアル</label>
+    <label data-variant="B"><input type="radio" name="variant" value="B" /> B — 朝の光</label>
+    <label data-variant="C"><input type="radio" name="variant" value="C" /> C — 一筆箋</label>
+  </div>
+</div>
+
+<!-- React + Babel -->
+<script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+<script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+<script type="text/babel" src="components.jsx"></script>
+<script type="text/babel" src="variant-a.jsx"></script>
+<script type="text/babel" src="variant-b.jsx"></script>
+<script type="text/babel" src="variant-c.jsx"></script>
+
+<script>
+  // Tweakable defaults (edited on disk via __edit_mode_set_keys)
+  const TWEAK_DEFAULTS = /*EDITMODE-BEGIN*/{
+    "variant": "B"
+  }/*EDITMODE-END*/;
+</script>
+
+<script type="text/babel">
+  const { useState, useEffect } = React;
+
+  function App() {
+    const [variant, setVariant] = useState(() => {
+      try {
+        const stored = localStorage.getItem("hibinopan-variant");
+        return stored || TWEAK_DEFAULTS.variant || "A";
+      } catch (e) { return TWEAK_DEFAULTS.variant || "A"; }
+    });
+
+    useEffect(() => {
+      try { localStorage.setItem("hibinopan-variant", variant);} catch(e){}
+      // update tweak panel UI
+      document.querySelectorAll('#tweaks-panel label').forEach(l => {
+        l.classList.toggle('active', l.dataset.variant === variant);
+      });
+      const input = document.querySelector(`#tweaks-panel input[value="${variant}"]`);
+      if (input) input.checked = true;
+    }, [variant]);
+
+    // Listen for edit-mode messages
+    useEffect(() => {
+      function onMsg(e) {
+        const d = e.data || {};
+        if (d.type === '__activate_edit_mode') {
+          document.getElementById('tweaks-panel').classList.add('visible');
+        } else if (d.type === '__deactivate_edit_mode') {
+          document.getElementById('tweaks-panel').classList.remove('visible');
+        }
+      }
+      window.addEventListener('message', onMsg);
+      // announce availability AFTER listener attached
+      try { window.parent.postMessage({type:'__edit_mode_available'}, '*'); } catch(e) {}
+      return () => window.removeEventListener('message', onMsg);
+    }, []);
+
+    // wire up panel radios
+    useEffect(() => {
+      function onChange(e) {
+        if (e.target.name === 'variant') {
+          const v = e.target.value;
+          setVariant(v);
+          try { window.parent.postMessage({type:'__edit_mode_set_keys', edits:{variant: v}}, '*'); } catch(err){}
+        }
+      }
+      const panel = document.getElementById('tweaks-panel');
+      panel.addEventListener('change', onChange);
+      return () => panel.removeEventListener('change', onChange);
+    }, []);
+
+    if (variant === 'B') return <VariantB />;
+    if (variant === 'C') return <VariantC />;
+    return <VariantA />;
+  }
+
+  ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
